@@ -1,0 +1,7 @@
+zephyr_library()
+
+zephyr_include_directories(include)
+zephyr_include_directories(${APPLICATION_SOURCE_DIR}/include)
+
+zephyr_library_sources_ifdef(CONFIG_ZMK_INPUT_MOTION_PWM src/input_motion_pwm.c)
+zephyr_library_sources_ifdef(CONFIG_ZMK_INPUT_MOTION_PWM src/behavior_input_motion_pwm.c)

@@ -1,0 +1,32 @@
+# Copyright (c) 2026 The module-tester contributors
+# SPDX-License-Identifier: MIT
+
+description: |
+  Pulse a PWM output when matching input motion events are received.
+
+compatible: "zmk,input-motion-pwm"
+
+properties:
+  device:
+    type: phandle
+    description: Optional input device to listen to. If omitted, all input devices are monitored.
+
+  pwms:
+    required: true
+    type: phandle-array
+    description: PWM specifier driving the output.
+
+  input-codes:
+    type: array
+    required: true
+    description: Relative input event codes that should trigger the PWM pulse.
+
+  force:
+    type: int
+    default: 100
+    description: PWM duty cycle in percent while motion is active.
+
+  duration-ms:
+    type: int
+    default: 50
+    description: Time before the PWM output is turned off after a matching input event.

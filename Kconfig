@@ -1,0 +1,17 @@
+DT_COMPAT_ZMK_INPUT_MOTION_PWM := zmk,input-motion-pwm
+
+config ZMK_INPUT_MOTION_PWM
+	bool
+	select INPUT
+	select PWM
+	default $(dt_compat_enabled,$(DT_COMPAT_ZMK_INPUT_MOTION_PWM))
+
+config ZMK_INPUT_MOTION_PWM_INIT_PRIORITY
+	int "Input motion PWM init priority"
+	default APPLICATION_INIT_PRIORITY
+	depends on ZMK_INPUT_MOTION_PWM
+
+config ZMK_INPUT_MOTION_PWM_BRT_STEP
+	int "Input motion PWM brightness step"
+	default 10
+	depends on ZMK_INPUT_MOTION_PWM

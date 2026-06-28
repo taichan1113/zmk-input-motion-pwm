@@ -1,0 +1,8 @@
+# Copyright (c) 2026 The module-tester contributors
+# SPDX-License-Identifier: MIT
+
+description: Input motion PWM behavior
+
+compatible: "zmk,behavior-input-motion-pwm"
+
+include: two_param.yaml
