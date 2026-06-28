@@ -44,7 +44,7 @@ west update zmk-input-motion-pwm
 
 ## Devicetree Usage
 
-In your keyboard, shield, or snippet overlay, include the PWM and input event bindings:
+In your keyboard or shield overlay, include the PWM and input event bindings:
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
@@ -93,7 +93,7 @@ Add a `zmk,input-motion-pwm` node:
 };
 ```
 
-If your reusable snippet must work with several pointing-device snippets that use different labels, omit `device`. In that case, the driver reacts to matching `input-codes` from any input device.
+If your overlay should work with several pointing devices that use different node labels, omit `device`. In that case, the driver reacts to matching `input-codes` from any input device.
 
 ### Properties
 
@@ -155,10 +155,10 @@ The brightness step for `BL_INC`, `BL_DEC`, and `BL_CYCLE` is controlled by:
 CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10
 ```
 
-## Example: Module Tester Snippet
+## Example: Keyboard Or Shield Overlay
 
-A snippet can contain the full device setup and the optional behavior:
-This example assumes the pointing-device snippet exposes a `trackball` label, such as `trackball: trackball@0`.
+Your keyboard or shield overlay can contain the full device setup and the optional behavior.
+This example assumes the pointing device exposes a `trackball` label, such as `trackball: trackball@0`.
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
@@ -182,16 +182,6 @@ This example assumes the pointing-device snippet exposes a `trackball` label, su
         duration-ms = <50>;
     };
 };
-```
-
-And the build entry can combine this snippet with a pointing-device snippet:
-
-```yaml
-include:
-  - board: seeeduino_xiao_ble
-    shield: module_tester
-    snippet: trackball_pmw3610_alt pwm_led_hog_power_motion
-    artifact-name: module_tester_trackball_pmw3610_alt_pwm_motion
 ```
 
 ---
@@ -242,7 +232,7 @@ west update zmk-input-motion-pwm
 
 ## Devicetree での使い方
 
-keyboard、shield、または snippet の overlay で PWM と input event の binding を include します。
+keyboard または shield の overlay で PWM と input event の binding を include します。
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
@@ -291,7 +281,7 @@ keyboard、shield、または snippet の overlay で PWM と input event の bi
 };
 ```
 
-複数の pointing-device snippet と組み合わせる汎用 snippet では、各 snippet の label に依存しないよう `device` を省略できます。その場合、指定した `input-codes` に一致する event であれば、どの input device から来ても反応します。
+複数の pointing device と組み合わせる overlay では、各 device node の label に依存しないよう `device` を省略できます。その場合、指定した `input-codes` に一致する event であれば、どの input device から来ても反応します。
 
 ### プロパティ
 
@@ -353,10 +343,10 @@ bindings = <&mbl BL_SET 30>;
 CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10
 ```
 
-## 例: Module Tester Snippet
+## 例: Keyboard または Shield Overlay
 
-snippet 側に device 設定と任意の behavior をまとめて置けます。
-この例は、pointing-device snippet 側に `trackball: trackball@0` のような `trackball` label がある前提です。
+keyboard または shield の overlay に、device 設定と任意の behavior をまとめて置けます。
+この例は、pointing device 側に `trackball: trackball@0` のような `trackball` label がある前提です。
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
@@ -380,14 +370,4 @@ snippet 側に device 設定と任意の behavior をまとめて置けます。
         duration-ms = <50>;
     };
 };
-```
-
-build entry では、pointing device の snippet とこの snippet を組み合わせます。
-
-```yaml
-include:
-  - board: seeeduino_xiao_ble
-    shield: module_tester
-    snippet: trackball_pmw3610_alt pwm_led_hog_power_motion
-    artifact-name: module_tester_trackball_pmw3610_alt_pwm_motion
 ```
