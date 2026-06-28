@@ -84,6 +84,7 @@ Add a `zmk,input-motion-pwm` node:
 / {
     pwm_motion: pwm-motion {
         compatible = "zmk,input-motion-pwm";
+        device = <&trackball>;
         pwms = <&pwm0 0 PWM_MSEC(10) PWM_POLARITY_NORMAL>;
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
         force = <30>;
@@ -92,13 +93,15 @@ Add a `zmk,input-motion-pwm` node:
 };
 ```
 
+If your reusable snippet must work with several pointing-device snippets that use different labels, omit `device`. In that case, the driver reacts to matching `input-codes` from any input device.
+
 ### Properties
 
 - `pwms`: Required. PWM output used for the LED or feedback device.
 - `input-codes`: Required. Relative input event codes that trigger the PWM pulse, such as `INPUT_REL_X` and `INPUT_REL_Y`.
 - `force`: Optional. Initial brightness/duty percentage. Defaults to `100` if omitted.
 - `duration-ms`: Optional. Pulse duration after each matching input event. Defaults to `50` if omitted.
-- `device`: Optional. Input device phandle to listen to. If omitted, all input devices are monitored.
+- `device`: Optional. Input device phandle to listen to, such as `device = <&trackball>;`. If omitted, all input devices are monitored.
 
 ## Runtime Brightness Behavior
 
@@ -155,6 +158,7 @@ CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10
 ## Example: Module Tester Snippet
 
 A snippet can contain the full device setup and the optional behavior:
+This example assumes the pointing-device snippet exposes a `trackball` label, such as `trackball: trackball@0`.
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
@@ -171,6 +175,7 @@ A snippet can contain the full device setup and the optional behavior:
 
     pwm_hog_power_motion: pwm-hog-power-motion {
         compatible = "zmk,input-motion-pwm";
+        device = <&trackball>;
         pwms = <&pwm0 0 PWM_MSEC(10) PWM_POLARITY_NORMAL>;
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
         force = <30>;
@@ -277,6 +282,7 @@ keyboard、shield、または snippet の overlay で PWM と input event の bi
 / {
     pwm_motion: pwm-motion {
         compatible = "zmk,input-motion-pwm";
+        device = <&trackball>;
         pwms = <&pwm0 0 PWM_MSEC(10) PWM_POLARITY_NORMAL>;
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
         force = <30>;
@@ -285,13 +291,15 @@ keyboard、shield、または snippet の overlay で PWM と input event の bi
 };
 ```
 
+複数の pointing-device snippet と組み合わせる汎用 snippet では、各 snippet の label に依存しないよう `device` を省略できます。その場合、指定した `input-codes` に一致する event であれば、どの input device から来ても反応します。
+
 ### プロパティ
 
 - `pwms`: 必須。LED や feedback device に使う PWM 出力です。
 - `input-codes`: 必須。PWM pulse のトリガーにする relative input event code です。例: `INPUT_REL_X`, `INPUT_REL_Y`
 - `force`: 任意。初期輝度、つまり duty 比のパーセント値です。省略時は `100` です。
 - `duration-ms`: 任意。検知後に PWM をオンにしておく時間です。省略時は `50` です。
-- `device`: 任意。監視対象の input device phandle です。省略すると全 input device を監視します。
+- `device`: 任意。監視対象の input device phandle です。例: `device = <&trackball>;`。省略すると全 input device を監視します。
 
 ## Runtime 輝度変更 behavior
 
@@ -348,6 +356,7 @@ CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10
 ## 例: Module Tester Snippet
 
 snippet 側に device 設定と任意の behavior をまとめて置けます。
+この例は、pointing-device snippet 側に `trackball: trackball@0` のような `trackball` label がある前提です。
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
@@ -364,6 +373,7 @@ snippet 側に device 設定と任意の behavior をまとめて置けます。
 
     pwm_hog_power_motion: pwm-hog-power-motion {
         compatible = "zmk,input-motion-pwm";
+        device = <&trackball>;
         pwms = <&pwm0 0 PWM_MSEC(10) PWM_POLARITY_NORMAL>;
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
         force = <30>;
