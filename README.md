@@ -12,7 +12,6 @@ The module provides:
 ## Installation
 
 Add this module to your ZMK user config `config/west.yml`.
-The example below follows the same style as a typical module-tester config manifest:
 
 ```yaml
 manifest:
@@ -36,7 +35,7 @@ manifest:
     path: config
 ```
 
-Then update your workspace:
+Then update your workspace (if you use a zmk-workspace style setup):
 
 ```sh
 west update zmk-input-motion-pwm
@@ -52,6 +51,10 @@ CONFIG_SETTINGS=y
 ```
 
 The module stores the current on/off state and brightness percentage. If settings are disabled, the firmware starts from the `force` value in devicetree on each boot.
+
+See the ZMK Persistent Settings documentation for how ZMK stores settings, when they are saved, and how persisted settings can be cleared:
+
+- https://zmk.dev/docs/config/settings
 
 ZMK debounces settings writes before committing them to flash. On ZMK v0.3, the default is typically `60000` ms, so a brightness change may be lost if power is switched off immediately after pressing `BL_INC`, `BL_DEC`, `BL_CYCLE`, or `BL_SET`.
 Set a shorter debounce interval if you want brightness changes to persist sooner:
@@ -125,7 +128,13 @@ If your overlay should work with several pointing devices that use different nod
 
 ## Runtime Brightness Behavior
 
-To change brightness from a keymap, define the behavior in your overlay:
+To use the same action defines as ZMK backlight, include the backlight binding:
+
+```dts
+#include <dt-bindings/zmk/backlight.h>
+```
+
+Then define the behavior in your `.keymap`:
 
 ```dts
 / {
@@ -138,12 +147,6 @@ To change brightness from a keymap, define the behavior in your overlay:
         };
     };
 };
-```
-
-This behavior accepts the same action defines as ZMK backlight:
-
-```dts
-#include <dt-bindings/zmk/backlight.h>
 ```
 
 Example keymap bindings:
@@ -175,14 +178,17 @@ The brightness step for `BL_INC`, `BL_DEC`, and `BL_CYCLE` is controlled by:
 CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10
 ```
 
+The default value is `10`.
+
 ## Example: Keyboard Or Shield Overlay
 
 Your keyboard or shield overlay can contain the full device setup and the optional behavior.
-This example assumes the pointing device exposes a `trackball` label, such as `trackball: trackball@0`.
+This example assumes the pointing device exposes a `trackball` label, such as `trackball: trackball`.
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
+#include <dt-bindings/zmk/backlight.h>
 
 / {
     behaviors {
@@ -220,7 +226,6 @@ Zephyr input event を検知して、PWM 出力を短時間だけオンにする
 ## インストール
 
 ZMK user config の `config/west.yml` に、この module を追加します。
-以下は module-tester の manifest と同じ体裁の例です。
 
 ```yaml
 manifest:
@@ -244,7 +249,7 @@ manifest:
     path: config
 ```
 
-追加後、workspace を更新します。
+追加後、workspace を更新します(zmk-workspaceを使用している場合)。
 
 ```sh
 west update zmk-input-motion-pwm
@@ -260,6 +265,10 @@ CONFIG_SETTINGS=y
 ```
 
 この module は on/off 状態と輝度パーセント値を保存します。settings が無効な場合、起動するたびに devicetree の `force` の値から開始します。
+
+ZMK settings の保存方法、保存タイミング、保存済み settings の消去方法については、ZMK の Persistent Settings documentation も参照してください。
+
+- https://zmk.dev/docs/config/settings
 
 ZMK は settings の flash 書き込みを debounce してから実行します。ZMK v0.3 では通常 `60000` ms がデフォルトなので、`BL_INC`、`BL_DEC`、`BL_CYCLE`、`BL_SET` を押してすぐ電源スイッチを OFF にすると、変更が保存されないことがあります。
 変更を早めに保存したい場合は debounce 時間を短くします。
@@ -333,7 +342,13 @@ keyboard または shield の overlay で PWM と input event の binding を in
 
 ## Runtime 輝度変更 behavior
 
-keymap から輝度を変更したい場合は、overlay に behavior を定義します。
+ZMK backlight と同じ action define を使うため、backlight binding を include します。
+
+```dts
+#include <dt-bindings/zmk/backlight.h>
+```
+
+keymap から輝度を変更したい場合は、`.keymap` に behavior を定義します。
 
 ```dts
 / {
@@ -346,12 +361,6 @@ keymap から輝度を変更したい場合は、overlay に behavior を定義�
         };
     };
 };
-```
-
-この behavior は ZMK backlight と同じ action define を受け取れます。
-
-```dts
-#include <dt-bindings/zmk/backlight.h>
 ```
 
 keymap binding の例です。
@@ -377,20 +386,24 @@ bindings = <&mbl BL_SET 30>;
 - `BL_SET <brightness>`
 
 `CONFIG_SETTINGS` が有効な場合、変更後の輝度は ZMK settings に保存されます。
-`BL_INC`、`BL_DEC`、`BL_CYCLE` の変化量は次の Kconfig で変更できます。
+
+また、`BL_INC`、`BL_DEC`、`BL_CYCLE` の変化量は次の Kconfig で変更できます。
 
 ```conf
 CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10
 ```
 
+デフォルト値は `10` です。
+
 ## 例: Keyboard または Shield Overlay
 
 keyboard または shield の overlay に、device 設定と任意の behavior をまとめて置けます。
-この例は、pointing device 側に `trackball: trackball@0` のような `trackball` label がある前提です。
+この例は、pointing device 側に `trackball: trackball` のような `trackball` label がある前提です。
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
+#include <dt-bindings/zmk/backlight.h>
 
 / {
     behaviors {
