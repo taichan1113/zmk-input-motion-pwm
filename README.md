@@ -42,6 +42,26 @@ Then update your workspace:
 west update zmk-input-motion-pwm
 ```
 
+## Persistent Settings
+
+Runtime brightness changes are saved only when Zephyr settings are enabled.
+Add this to your keyboard, shield, or snippet `.conf` file if your firmware does not already enable settings:
+
+```conf
+CONFIG_SETTINGS=y
+```
+
+The module stores the current on/off state and brightness percentage. If settings are disabled, the firmware starts from the `force` value in devicetree on each boot.
+
+ZMK debounces settings writes before committing them to flash. On ZMK v0.3, the default is typically `60000` ms, so a brightness change may be lost if power is switched off immediately after pressing `BL_INC`, `BL_DEC`, `BL_CYCLE`, or `BL_SET`.
+Set a shorter debounce interval if you want brightness changes to persist sooner:
+
+```conf
+CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE=1000
+```
+
+This setting affects all ZMK settings saves, not only this module. Lower values persist changes sooner, but may increase flash writes if settings are changed repeatedly.
+
 ## Devicetree Usage
 
 In your keyboard or shield overlay, include the PWM and input event bindings:
@@ -229,6 +249,26 @@ manifest:
 ```sh
 west update zmk-input-motion-pwm
 ```
+
+## 設定の永続化
+
+runtime に変更した輝度を保存するには、Zephyr settings を有効にする必要があります。
+firmware 側でまだ settings が有効になっていない場合は、keyboard、shield、または snippet の `.conf` に次を追加します。
+
+```conf
+CONFIG_SETTINGS=y
+```
+
+この module は on/off 状態と輝度パーセント値を保存します。settings が無効な場合、起動するたびに devicetree の `force` の値から開始します。
+
+ZMK は settings の flash 書き込みを debounce してから実行します。ZMK v0.3 では通常 `60000` ms がデフォルトなので、`BL_INC`、`BL_DEC`、`BL_CYCLE`、`BL_SET` を押してすぐ電源スイッチを OFF にすると、変更が保存されないことがあります。
+変更を早めに保存したい場合は debounce 時間を短くします。
+
+```conf
+CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE=1000
+```
+
+この設定はこの module だけでなく、ZMK settings 全体の保存タイミングに影響します。小さい値にすると変更は早く保存されますが、settings を連続して変更した場合の flash 書き込み回数は増えやすくなります。
 
 ## Devicetree での使い方
 
