@@ -112,6 +112,7 @@ Add a `zmk,input-motion-pwm` node:
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
         force = <30>;
         duration-ms = <50>;
+        fade-ms = <150>;
     };
 };
 ```
@@ -124,6 +125,7 @@ If your overlay should work with several pointing devices that use different nod
 - `input-codes`: Required. Relative input event codes that trigger the PWM pulse, such as `INPUT_REL_X` and `INPUT_REL_Y`.
 - `force`: Optional. Initial brightness/duty percentage. Defaults to `100` if omitted.
 - `duration-ms`: Optional. Pulse duration after each matching input event. Defaults to `50` if omitted.
+- `fade-ms`: Optional. Fade-out duration after `duration-ms` expires. Defaults to `0` if omitted, which turns the PWM output off immediately.
 - `device`: Optional. Input device phandle to listen to, such as `device = <&trackball>;`. If omitted, all input devices are monitored.
 
 ## Runtime Brightness Behavior
@@ -206,6 +208,7 @@ This example assumes the pointing device exposes a `trackball` label, such as `t
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
         force = <30>;
         duration-ms = <50>;
+        fade-ms = <150>;
     };
 };
 ```
@@ -326,6 +329,7 @@ keyboard または shield の overlay で PWM と input event の binding を in
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
         force = <30>;
         duration-ms = <50>;
+        fade-ms = <150>;
     };
 };
 ```
@@ -338,6 +342,7 @@ keyboard または shield の overlay で PWM と input event の binding を in
 - `input-codes`: 必須。PWM pulse のトリガーにする relative input event code です。例: `INPUT_REL_X`, `INPUT_REL_Y`
 - `force`: 任意。初期輝度、つまり duty 比のパーセント値です。省略時は `100` です。
 - `duration-ms`: 任意。検知後に PWM をオンにしておく時間です。省略時は `50` です。
+- `fade-ms`: 任意。`duration-ms` 経過後、PWM 出力を消灯までフェードアウトさせる時間です。省略時は `0` で、従来通りすぐ消灯します。
 - `device`: 任意。監視対象の input device phandle です。例: `device = <&trackball>;`。省略すると全 input device を監視します。
 
 ## Runtime 輝度変更 behavior
@@ -421,6 +426,7 @@ keyboard または shield の overlay に、device 設定と任意の behavior �
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
         force = <30>;
         duration-ms = <50>;
+        fade-ms = <150>;
     };
 };
 ```

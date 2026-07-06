@@ -20,6 +20,7 @@
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define BRT_MAX 100
+#define FADE_STEP_MS 10
 
 struct input_motion_pwm_config {
     struct pwm_dt_spec pwm;
@@ -27,10 +28,14 @@ struct input_motion_pwm_config {
     size_t input_codes_len;
     uint8_t force;
     uint32_t duration_ms;
+    uint32_t fade_ms;
 };
 
 struct input_motion_pwm_data {
     struct k_work_delayable off_work;
+    struct k_work_delayable fade_work;
+    uint8_t fade_start_brightness;
+    uint32_t fade_step;
 };
 
 struct input_motion_pwm_state {
@@ -60,11 +65,30 @@ static bool input_motion_pwm_code_matches(const struct input_motion_pwm_config *
     return false;
 }
 
+static uint32_t input_motion_pwm_fade_steps(uint32_t fade_ms) {
+    if (fade_ms == 0) {
+        return 0;
+    }
+
+    return MAX(1U, (fade_ms + FADE_STEP_MS - 1) / FADE_STEP_MS);
+}
+
+static uint32_t input_motion_pwm_fade_step_ms(uint32_t fade_ms) {
+    uint32_t steps = input_motion_pwm_fade_steps(fade_ms);
+
+    if (steps == 0) {
+        return 0;
+    }
+
+    return MAX(1U, (fade_ms + steps - 1) / steps);
+}
+
 #define INPUT_MOTION_PWM_OFF_INST(n)                                                              \
     do {                                                                                           \
         const struct device *dev = DEVICE_DT_INST_GET(n);                                          \
         struct input_motion_pwm_data *data = dev->data;                                            \
         k_work_cancel_delayable(&data->off_work);                                                  \
+        k_work_cancel_delayable(&data->fade_work);                                                 \
         int err = input_motion_pwm_set(dev, 0);                                                     \
         if (err < 0) {                                                                             \
             LOG_WRN("Failed to turn off motion PWM: %d", err);                                     \
@@ -179,7 +203,48 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
     static const uint16_t input_motion_pwm_codes_##n[] = DT_INST_PROP(n, input_codes);              \
                                                                                                    \
     static void input_motion_pwm_off_##n(struct k_work *work) {                                    \
-        input_motion_pwm_set(DEVICE_DT_INST_GET(n), 0);                                            \
+        const struct device *dev = DEVICE_DT_INST_GET(n);                                          \
+        const struct input_motion_pwm_config *config = dev->config;                                \
+        struct input_motion_pwm_data *data = dev->data;                                            \
+                                                                                                   \
+        if (config->fade_ms == 0) {                                                                \
+            input_motion_pwm_set(dev, 0);                                                          \
+            return;                                                                                \
+        }                                                                                          \
+                                                                                                   \
+        data->fade_start_brightness = zmk_input_motion_pwm_get_brt();                              \
+        data->fade_step = 0;                                                                       \
+        if (data->fade_start_brightness == 0) {                                                    \
+            input_motion_pwm_set(dev, 0);                                                          \
+            return;                                                                                \
+        }                                                                                          \
+                                                                                                   \
+        k_work_reschedule(&data->fade_work,                                                        \
+                          K_MSEC(input_motion_pwm_fade_step_ms(config->fade_ms)));                 \
+    }                                                                                              \
+                                                                                                   \
+    static void input_motion_pwm_fade_##n(struct k_work *work) {                                   \
+        const struct device *dev = DEVICE_DT_INST_GET(n);                                          \
+        const struct input_motion_pwm_config *config = dev->config;                                \
+        struct input_motion_pwm_data *data = dev->data;                                            \
+        uint32_t steps = input_motion_pwm_fade_steps(config->fade_ms);                             \
+                                                                                                   \
+        data->fade_step++;                                                                         \
+        if (data->fade_step >= steps) {                                                            \
+            input_motion_pwm_set(dev, 0);                                                          \
+            return;                                                                                \
+        }                                                                                          \
+                                                                                                   \
+        uint32_t brightness =                                                                      \
+            ((uint32_t)data->fade_start_brightness * (steps - data->fade_step)) / steps;           \
+        int err = input_motion_pwm_set(dev, MAX(brightness, 1U));                                  \
+        if (err < 0) {                                                                             \
+            LOG_WRN("Failed to fade motion PWM: %d", err);                                        \
+            return;                                                                                \
+        }                                                                                          \
+                                                                                                   \
+        k_work_reschedule(&data->fade_work,                                                        \
+                          K_MSEC(input_motion_pwm_fade_step_ms(config->fade_ms)));                 \
     }                                                                                              \
                                                                                                    \
     static void input_motion_pwm_handler_##n(struct input_event *evt) {                            \
@@ -197,6 +262,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
             return;                                                                                \
         }                                                                                          \
                                                                                                    \
+        k_work_cancel_delayable(&data->fade_work);                                                 \
         int err = input_motion_pwm_set(dev, brightness);                                           \
         if (err < 0) {                                                                             \
             LOG_WRN("Failed to set motion PWM: %d", err);                                         \
@@ -216,6 +282,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
         }                                                                                          \
                                                                                                    \
         k_work_init_delayable(&data->off_work, input_motion_pwm_off_##n);                          \
+        k_work_init_delayable(&data->fade_work, input_motion_pwm_fade_##n);                        \
         input_motion_pwm_settings_init();                                                          \
         return input_motion_pwm_set(dev, 0);                                                       \
     }                                                                                              \
@@ -226,6 +293,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
         .input_codes_len = ARRAY_SIZE(input_motion_pwm_codes_##n),                                  \
         .force = DT_INST_PROP(n, force),                                                           \
         .duration_ms = DT_INST_PROP(n, duration_ms),                                               \
+        .fade_ms = DT_INST_PROP(n, fade_ms),                                                       \
     };                                                                                             \
                                                                                                    \
     static struct input_motion_pwm_data input_motion_pwm_data_##n;                                  \

@@ -30,3 +30,8 @@ properties:
     type: int
     default: 50
     description: Time before the PWM output is turned off after a matching input event.
+
+  fade-ms:
+    type: int
+    default: 0
+    description: Time spent fading the PWM output to off after duration-ms expires.
