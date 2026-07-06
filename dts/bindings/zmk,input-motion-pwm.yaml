@@ -35,3 +35,22 @@ properties:
     type: int
     default: 0
     description: Time spent fading the PWM output to off after duration-ms expires.
+
+  idle-layers:
+    type: array
+    description: Layers that enable idle blinking after motion handling completes.
+
+  idle-blink-force:
+    type: int
+    default: 10
+    description: PWM duty cycle in percent while idle blink is on.
+
+  idle-blink-on-ms:
+    type: int
+    default: 100
+    description: Time the PWM output stays on during idle blink.
+
+  idle-blink-off-ms:
+    type: int
+    default: 900
+    description: Time the PWM output stays off during idle blink.

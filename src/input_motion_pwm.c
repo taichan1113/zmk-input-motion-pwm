@@ -15,6 +15,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
 
+#include <zmk/keymap.h>
 #include <zmk/input_motion_pwm.h>
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
@@ -29,13 +30,20 @@ struct input_motion_pwm_config {
     uint8_t force;
     uint32_t duration_ms;
     uint32_t fade_ms;
+    const uint8_t *idle_layers;
+    size_t idle_layers_len;
+    uint8_t idle_blink_force;
+    uint32_t idle_blink_on_ms;
+    uint32_t idle_blink_off_ms;
 };
 
 struct input_motion_pwm_data {
     struct k_work_delayable off_work;
     struct k_work_delayable fade_work;
+    struct k_work_delayable idle_blink_work;
     uint8_t fade_start_brightness;
     uint32_t fade_step;
+    bool idle_blink_on;
 };
 
 struct input_motion_pwm_state {
@@ -65,6 +73,22 @@ static bool input_motion_pwm_code_matches(const struct input_motion_pwm_config *
     return false;
 }
 
+static bool input_motion_pwm_idle_layer_active(const struct input_motion_pwm_config *config) {
+    for (size_t i = 0; i < config->idle_layers_len; i++) {
+        if (zmk_keymap_layer_active(config->idle_layers[i])) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static bool input_motion_pwm_idle_blink_enabled(const struct input_motion_pwm_config *config) {
+    return config->idle_layers_len > 0 && config->idle_blink_force > 0;
+}
+
+static uint32_t input_motion_pwm_delay_ms(uint32_t delay_ms) { return MAX(delay_ms, 1U); }
+
 static uint32_t input_motion_pwm_fade_steps(uint32_t fade_ms) {
     if (fade_ms == 0) {
         return 0;
@@ -89,6 +113,8 @@ static uint32_t input_motion_pwm_fade_step_ms(uint32_t fade_ms) {
         struct input_motion_pwm_data *data = dev->data;                                            \
         k_work_cancel_delayable(&data->off_work);                                                  \
         k_work_cancel_delayable(&data->fade_work);                                                 \
+        k_work_cancel_delayable(&data->idle_blink_work);                                           \
+        data->idle_blink_on = false;                                                               \
         int err = input_motion_pwm_set(dev, 0);                                                     \
         if (err < 0) {                                                                             \
             LOG_WRN("Failed to turn off motion PWM: %d", err);                                     \
@@ -199,8 +225,64 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
     COND_CODE_1(DT_INST_NODE_HAS_PROP(n, device), (DEVICE_DT_GET(DT_INST_PHANDLE(n, device))),     \
                 (NULL))
 
+#define INPUT_MOTION_PWM_IDLE_LAYERS(n)                                                            \
+    COND_CODE_1(DT_INST_NODE_HAS_PROP(n, idle_layers),                                             \
+                (static const uint8_t input_motion_pwm_idle_layers_##n[] =                         \
+                     DT_INST_PROP(n, idle_layers);),                                               \
+                ())
+
 #define INPUT_MOTION_PWM_INST(n)                                                                   \
     static const uint16_t input_motion_pwm_codes_##n[] = DT_INST_PROP(n, input_codes);              \
+    INPUT_MOTION_PWM_IDLE_LAYERS(n)                                                                \
+                                                                                                   \
+    static int input_motion_pwm_start_idle_blink_##n(const struct device *dev) {                   \
+        const struct input_motion_pwm_config *config = dev->config;                                \
+        struct input_motion_pwm_data *data = dev->data;                                            \
+                                                                                                   \
+        if (!zmk_input_motion_pwm_is_on() ||                                                       \
+            !input_motion_pwm_idle_blink_enabled(config) ||                                        \
+            !input_motion_pwm_idle_layer_active(config)) {                                         \
+            data->idle_blink_on = false;                                                           \
+            return input_motion_pwm_set(dev, 0);                                                   \
+        }                                                                                          \
+                                                                                                   \
+        data->idle_blink_on = true;                                                                \
+        int err = input_motion_pwm_set(dev, config->idle_blink_force);                             \
+        if (err < 0) {                                                                             \
+            LOG_WRN("Failed to set idle blink PWM: %d", err);                                     \
+            return err;                                                                            \
+        }                                                                                          \
+                                                                                                   \
+        k_work_reschedule(&data->idle_blink_work,                                                  \
+                          K_MSEC(input_motion_pwm_delay_ms(config->idle_blink_on_ms)));            \
+        return 0;                                                                                  \
+    }                                                                                              \
+                                                                                                   \
+    static void input_motion_pwm_idle_blink_##n(struct k_work *work) {                             \
+        const struct device *dev = DEVICE_DT_INST_GET(n);                                          \
+        const struct input_motion_pwm_config *config = dev->config;                                \
+        struct input_motion_pwm_data *data = dev->data;                                            \
+                                                                                                   \
+        if (!zmk_input_motion_pwm_is_on() ||                                                       \
+            !input_motion_pwm_idle_blink_enabled(config) ||                                        \
+            !input_motion_pwm_idle_layer_active(config)) {                                         \
+            data->idle_blink_on = false;                                                           \
+            input_motion_pwm_set(dev, 0);                                                          \
+            return;                                                                                \
+        }                                                                                          \
+                                                                                                   \
+        data->idle_blink_on = !data->idle_blink_on;                                                \
+        uint8_t brightness = data->idle_blink_on ? config->idle_blink_force : 0;                   \
+        uint32_t delay_ms = data->idle_blink_on ? config->idle_blink_on_ms                         \
+                                                : config->idle_blink_off_ms;                       \
+        int err = input_motion_pwm_set(dev, brightness);                                           \
+        if (err < 0) {                                                                             \
+            LOG_WRN("Failed to toggle idle blink PWM: %d", err);                                  \
+            return;                                                                                \
+        }                                                                                          \
+                                                                                                   \
+        k_work_reschedule(&data->idle_blink_work, K_MSEC(input_motion_pwm_delay_ms(delay_ms)));    \
+    }                                                                                              \
                                                                                                    \
     static void input_motion_pwm_off_##n(struct k_work *work) {                                    \
         const struct device *dev = DEVICE_DT_INST_GET(n);                                          \
@@ -208,7 +290,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
         struct input_motion_pwm_data *data = dev->data;                                            \
                                                                                                    \
         if (config->fade_ms == 0) {                                                                \
-            input_motion_pwm_set(dev, 0);                                                          \
+            input_motion_pwm_start_idle_blink_##n(dev);                                            \
             return;                                                                                \
         }                                                                                          \
                                                                                                    \
@@ -231,7 +313,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
                                                                                                    \
         data->fade_step++;                                                                         \
         if (data->fade_step >= steps) {                                                            \
-            input_motion_pwm_set(dev, 0);                                                          \
+            input_motion_pwm_start_idle_blink_##n(dev);                                            \
             return;                                                                                \
         }                                                                                          \
                                                                                                    \
@@ -263,6 +345,8 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
         }                                                                                          \
                                                                                                    \
         k_work_cancel_delayable(&data->fade_work);                                                 \
+        k_work_cancel_delayable(&data->idle_blink_work);                                           \
+        data->idle_blink_on = false;                                                               \
         int err = input_motion_pwm_set(dev, brightness);                                           \
         if (err < 0) {                                                                             \
             LOG_WRN("Failed to set motion PWM: %d", err);                                         \
@@ -283,6 +367,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
                                                                                                    \
         k_work_init_delayable(&data->off_work, input_motion_pwm_off_##n);                          \
         k_work_init_delayable(&data->fade_work, input_motion_pwm_fade_##n);                        \
+        k_work_init_delayable(&data->idle_blink_work, input_motion_pwm_idle_blink_##n);            \
         input_motion_pwm_settings_init();                                                          \
         return input_motion_pwm_set(dev, 0);                                                       \
     }                                                                                              \
@@ -294,6 +379,13 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
         .force = DT_INST_PROP(n, force),                                                           \
         .duration_ms = DT_INST_PROP(n, duration_ms),                                               \
         .fade_ms = DT_INST_PROP(n, fade_ms),                                                       \
+        .idle_layers = COND_CODE_1(DT_INST_NODE_HAS_PROP(n, idle_layers),                          \
+                                   (input_motion_pwm_idle_layers_##n), (NULL)),                    \
+        .idle_layers_len = COND_CODE_1(DT_INST_NODE_HAS_PROP(n, idle_layers),                      \
+                                       (ARRAY_SIZE(input_motion_pwm_idle_layers_##n)), (0)),       \
+        .idle_blink_force = DT_INST_PROP(n, idle_blink_force),                                     \
+        .idle_blink_on_ms = DT_INST_PROP(n, idle_blink_on_ms),                                     \
+        .idle_blink_off_ms = DT_INST_PROP(n, idle_blink_off_ms),                                   \
     };                                                                                             \
                                                                                                    \
     static struct input_motion_pwm_data input_motion_pwm_data_##n;                                  \

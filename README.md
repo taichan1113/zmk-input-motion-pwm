@@ -113,6 +113,10 @@ Add a `zmk,input-motion-pwm` node:
         force = <30>;
         duration-ms = <50>;
         fade-ms = <150>;
+        idle-layers = <2>;
+        idle-blink-force = <10>;
+        idle-blink-on-ms = <100>;
+        idle-blink-off-ms = <900>;
     };
 };
 ```
@@ -126,7 +130,13 @@ If your overlay should work with several pointing devices that use different nod
 - `force`: Optional. Initial brightness/duty percentage. Defaults to `100` if omitted.
 - `duration-ms`: Optional. Pulse duration after each matching input event. Defaults to `50` if omitted.
 - `fade-ms`: Optional. Fade-out duration after `duration-ms` expires. Defaults to `0` if omitted, which turns the PWM output off immediately.
+- `idle-layers`: Optional. Layers that enable idle blinking after a motion pulse/fade completes.
+- `idle-blink-force`: Optional. PWM duty percentage while idle blink is on. Defaults to `10` if omitted.
+- `idle-blink-on-ms`: Optional. On time for idle blink. Defaults to `100` if omitted.
+- `idle-blink-off-ms`: Optional. Off time for idle blink. Defaults to `900` if omitted.
 - `device`: Optional. Input device phandle to listen to, such as `device = <&trackball>;`. If omitted, all input devices are monitored.
+
+Idle blink is motion-driven: this module does not subscribe to layer state changes. A matching motion event starts the normal pulse/fade behavior first, and when that completes, idle blink starts only if one of `idle-layers` is currently active. This keeps the module focused on motion feedback while still supporting temporary mouse layers such as ZMK's temp-layer input processor.
 
 ## Runtime Brightness Behavior
 
@@ -209,6 +219,10 @@ This example assumes the pointing device exposes a `trackball` label, such as `t
         force = <30>;
         duration-ms = <50>;
         fade-ms = <150>;
+        idle-layers = <2>;
+        idle-blink-force = <10>;
+        idle-blink-on-ms = <100>;
+        idle-blink-off-ms = <900>;
     };
 };
 ```
@@ -330,6 +344,10 @@ keyboard または shield の overlay で PWM と input event の binding を in
         force = <30>;
         duration-ms = <50>;
         fade-ms = <150>;
+        idle-layers = <2>;
+        idle-blink-force = <10>;
+        idle-blink-on-ms = <100>;
+        idle-blink-off-ms = <900>;
     };
 };
 ```
@@ -343,7 +361,13 @@ keyboard または shield の overlay で PWM と input event の binding を in
 - `force`: 任意。初期輝度、つまり duty 比のパーセント値です。省略時は `100` です。
 - `duration-ms`: 任意。検知後に PWM をオンにしておく時間です。省略時は `50` です。
 - `fade-ms`: 任意。`duration-ms` 経過後、PWM 出力を消灯までフェードアウトさせる時間です。省略時は `0` で、従来通りすぐ消灯します。
+- `idle-layers`: 任意。motion pulse/fade が完了した後、idle blink を有効にする layer です。
+- `idle-blink-force`: 任意。idle blink の点灯中 duty 比です。省略時は `10` です。
+- `idle-blink-on-ms`: 任意。idle blink の点灯時間です。省略時は `100` です。
+- `idle-blink-off-ms`: 任意。idle blink の消灯時間です。省略時は `900` です。
 - `device`: 任意。監視対象の input device phandle です。例: `device = <&trackball>;`。省略すると全 input device を監視します。
+
+Idle blink は motion-driven な機能です。この module は layer state change を購読しません。まず一致する motion event によって通常の pulse/fade が動き、その完了時点で `idle-layers` のいずれかが active なら idle blink を開始します。これにより、ZMK の temp-layer input processor などの一時 mouse layer と組み合わせつつ、module の責務は motion feedback に寄せたままにしています。
 
 ## Runtime 輝度変更 behavior
 
@@ -427,6 +451,10 @@ keyboard または shield の overlay に、device 設定と任意の behavior �
         force = <30>;
         duration-ms = <50>;
         fade-ms = <150>;
+        idle-layers = <2>;
+        idle-blink-force = <10>;
+        idle-blink-on-ms = <100>;
+        idle-blink-off-ms = <900>;
     };
 };
 ```
