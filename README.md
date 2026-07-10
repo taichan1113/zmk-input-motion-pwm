@@ -113,6 +113,9 @@ Add a `zmk,input-motion-pwm` node:
         force = <30>;
         duration-ms = <50>;
         fade-ms = <150>;
+        motion-force-min = <10>;
+        motion-force-max = <100>;
+        motion-force-scale = <4>;
     };
 };
 ```
@@ -126,7 +129,19 @@ If your overlay should work with several pointing devices that use different nod
 - `force`: Optional. Initial brightness/duty percentage. Defaults to `100` if omitted.
 - `duration-ms`: Optional. Pulse duration after each matching input event. Defaults to `50` if omitted.
 - `fade-ms`: Optional. Fade-out duration after `duration-ms` expires. Defaults to `0` if omitted, which turns the PWM output off immediately.
+- `motion-force-min`: Optional. Minimum dynamic force percentage when `motion-force-scale` is non-zero. Defaults to `0`.
+- `motion-force-max`: Optional. Maximum dynamic force percentage when `motion-force-scale` is non-zero. Defaults to `100`.
+- `motion-force-scale`: Optional. Multiplier applied to `abs(value)` from the input event. Defaults to `0`, which disables dynamic force and keeps the previous fixed-brightness behavior.
 - `device`: Optional. Input device phandle to listen to, such as `device = <&trackball>;`. If omitted, all input devices are monitored.
+
+When dynamic force is enabled, each matching motion event uses:
+
+```text
+dynamic force = clamp(abs(value) * motion-force-scale, motion-force-min, motion-force-max)
+actual duty = runtime brightness * dynamic force / 100
+```
+
+This keeps `BL_INC`, `BL_DEC`, `BL_CYCLE`, and `BL_SET` useful as an overall brightness control while allowing larger motion reports to pulse brighter.
 
 ## Runtime Brightness Behavior
 
@@ -209,6 +224,9 @@ This example assumes the pointing device exposes a `trackball` label, such as `t
         force = <30>;
         duration-ms = <50>;
         fade-ms = <150>;
+        motion-force-min = <10>;
+        motion-force-max = <100>;
+        motion-force-scale = <4>;
     };
 };
 ```
@@ -330,6 +348,9 @@ keyboard または shield の overlay で PWM と input event の binding を in
         force = <30>;
         duration-ms = <50>;
         fade-ms = <150>;
+        motion-force-min = <10>;
+        motion-force-max = <100>;
+        motion-force-scale = <4>;
     };
 };
 ```
@@ -343,7 +364,19 @@ keyboard または shield の overlay で PWM と input event の binding を in
 - `force`: 任意。初期輝度、つまり duty 比のパーセント値です。省略時は `100` です。
 - `duration-ms`: 任意。検知後に PWM をオンにしておく時間です。省略時は `50` です。
 - `fade-ms`: 任意。`duration-ms` 経過後、PWM 出力を消灯までフェードアウトさせる時間です。省略時は `0` で、従来通りすぐ消灯します。
+- `motion-force-min`: 任意。`motion-force-scale` が `0` 以外のときに使う dynamic force の最小値です。省略時は `0` です。
+- `motion-force-max`: 任意。`motion-force-scale` が `0` 以外のときに使う dynamic force の最大値です。省略時は `100` です。
+- `motion-force-scale`: 任意。input event の `abs(value)` に掛ける倍率です。省略時は `0` で、dynamic force は無効になり、従来通り固定輝度で動作します。
 - `device`: 任意。監視対象の input device phandle です。例: `device = <&trackball>;`。省略すると全 input device を監視します。
+
+Dynamic force が有効な場合、各 motion event では次の計算を使います。
+
+```text
+dynamic force = clamp(abs(value) * motion-force-scale, motion-force-min, motion-force-max)
+actual duty = runtime brightness * dynamic force / 100
+```
+
+これにより、`BL_INC`、`BL_DEC`、`BL_CYCLE`、`BL_SET` は全体の輝度調整として使いつつ、motion report の値が大きいほど明るく pulse できます。
 
 ## Runtime 輝度変更 behavior
 
@@ -427,6 +460,9 @@ keyboard または shield の overlay に、device 設定と任意の behavior �
         force = <30>;
         duration-ms = <50>;
         fade-ms = <150>;
+        motion-force-min = <10>;
+        motion-force-max = <100>;
+        motion-force-scale = <4>;
     };
 };
 ```

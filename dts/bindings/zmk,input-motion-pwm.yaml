@@ -35,3 +35,18 @@ properties:
     type: int
     default: 0
     description: Time spent fading the PWM output to off after duration-ms expires.
+
+  motion-force-min:
+    type: int
+    default: 0
+    description: Minimum dynamic force percentage used when motion-force-scale is non-zero.
+
+  motion-force-max:
+    type: int
+    default: 100
+    description: Maximum dynamic force percentage used when motion-force-scale is non-zero.
+
+  motion-force-scale:
+    type: int
+    default: 0
+    description: Multiplier applied to the absolute input event value to calculate dynamic force. A value of 0 disables dynamic force.

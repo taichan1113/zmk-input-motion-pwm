@@ -29,6 +29,9 @@ struct input_motion_pwm_config {
     uint8_t force;
     uint32_t duration_ms;
     uint32_t fade_ms;
+    uint8_t motion_force_min;
+    uint8_t motion_force_max;
+    uint32_t motion_force_scale;
 };
 
 struct input_motion_pwm_data {
@@ -36,6 +39,7 @@ struct input_motion_pwm_data {
     struct k_work_delayable fade_work;
     uint8_t fade_start_brightness;
     uint32_t fade_step;
+    uint8_t motion_brightness;
 };
 
 struct input_motion_pwm_state {
@@ -63,6 +67,20 @@ static bool input_motion_pwm_code_matches(const struct input_motion_pwm_config *
     }
 
     return false;
+}
+
+static uint8_t input_motion_pwm_calc_motion_brightness(const struct input_motion_pwm_config *config,
+                                                       uint8_t brightness, int32_t value) {
+    if (config->motion_force_scale == 0) {
+        return brightness;
+    }
+
+    uint32_t magnitude = value < 0 ? (uint32_t)(-(int64_t)value) : (uint32_t)value;
+    uint32_t scaled_force = MIN((uint64_t)magnitude * config->motion_force_scale, UINT32_MAX);
+    uint8_t min_force = MIN(config->motion_force_min, config->motion_force_max);
+    uint8_t dynamic_force = CLAMP(scaled_force, min_force, config->motion_force_max);
+
+    return ((uint32_t)brightness * dynamic_force) / 100;
 }
 
 static uint32_t input_motion_pwm_fade_steps(uint32_t fade_ms) {
@@ -212,7 +230,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
             return;                                                                                \
         }                                                                                          \
                                                                                                    \
-        data->fade_start_brightness = zmk_input_motion_pwm_get_brt();                              \
+        data->fade_start_brightness = data->motion_brightness;                                     \
         data->fade_step = 0;                                                                       \
         if (data->fade_start_brightness == 0) {                                                    \
             input_motion_pwm_set(dev, 0);                                                          \
@@ -262,6 +280,15 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
             return;                                                                                \
         }                                                                                          \
                                                                                                    \
+        brightness = input_motion_pwm_calc_motion_brightness(config, brightness, evt->value);       \
+        if (brightness == 0) {                                                                      \
+            k_work_cancel_delayable(&data->fade_work);                                             \
+            data->motion_brightness = 0;                                                           \
+            input_motion_pwm_set(dev, 0);                                                          \
+            return;                                                                                \
+        }                                                                                          \
+                                                                                                   \
+        data->motion_brightness = brightness;                                                       \
         k_work_cancel_delayable(&data->fade_work);                                                 \
         int err = input_motion_pwm_set(dev, brightness);                                           \
         if (err < 0) {                                                                             \
@@ -294,6 +321,9 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
         .force = DT_INST_PROP(n, force),                                                           \
         .duration_ms = DT_INST_PROP(n, duration_ms),                                               \
         .fade_ms = DT_INST_PROP(n, fade_ms),                                                       \
+        .motion_force_min = DT_INST_PROP(n, motion_force_min),                                     \
+        .motion_force_max = DT_INST_PROP(n, motion_force_max),                                     \
+        .motion_force_scale = DT_INST_PROP(n, motion_force_scale),                                 \
     };                                                                                             \
                                                                                                    \
     static struct input_motion_pwm_data input_motion_pwm_data_##n;                                  \
