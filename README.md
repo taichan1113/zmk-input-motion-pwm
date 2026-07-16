@@ -116,6 +116,8 @@ Add a `zmk,input-motion-pwm` node:
         motion-force-min = <10>;
         motion-force-max = <100>;
         motion-force-scale = <4>;
+        motion-force-hold-ms = <80>;
+        motion-force-smoothing = <2>;
     };
 };
 ```
@@ -132,6 +134,8 @@ If your overlay should work with several pointing devices that use different nod
 - `motion-force-min`: Optional. Minimum dynamic force percentage when `motion-force-scale` is non-zero. Defaults to `0`.
 - `motion-force-max`: Optional. Maximum dynamic force percentage when `motion-force-scale` is non-zero. Defaults to `100`.
 - `motion-force-scale`: Optional. Multiplier applied to `abs(value)` from the input event. Defaults to `0`, which disables dynamic force and keeps the previous fixed-brightness behavior.
+- `motion-force-hold-ms`: Optional. Time to hold the previous higher dynamic force before allowing it to drop. Defaults to `0`.
+- `motion-force-smoothing`: Optional. Weight of the previous dynamic force when smoothing changes. Defaults to `0`, which disables smoothing. For example, `2` means roughly two parts previous value and one part current value.
 - `device`: Optional. Input device phandle to listen to, such as `device = <&trackball>;`. If omitted, all input devices are monitored.
 
 When dynamic force is enabled, each matching motion event uses:
@@ -142,6 +146,7 @@ actual duty = runtime brightness * dynamic force / 100
 ```
 
 This keeps `BL_INC`, `BL_DEC`, `BL_CYCLE`, and `BL_SET` useful as an overall brightness control while allowing larger motion reports to pulse brighter.
+If the LED flickers because individual input event values vary too much, increase `motion-force-hold-ms` to keep bright pulses from dropping immediately, or increase `motion-force-smoothing` to soften changes between events.
 
 ## Runtime Brightness Behavior
 
@@ -227,6 +232,8 @@ This example assumes the pointing device exposes a `trackball` label, such as `t
         motion-force-min = <10>;
         motion-force-max = <100>;
         motion-force-scale = <4>;
+        motion-force-hold-ms = <80>;
+        motion-force-smoothing = <2>;
     };
 };
 ```
@@ -351,6 +358,8 @@ keyboard または shield の overlay で PWM と input event の binding を in
         motion-force-min = <10>;
         motion-force-max = <100>;
         motion-force-scale = <4>;
+        motion-force-hold-ms = <80>;
+        motion-force-smoothing = <2>;
     };
 };
 ```
@@ -367,6 +376,8 @@ keyboard または shield の overlay で PWM と input event の binding を in
 - `motion-force-min`: 任意。`motion-force-scale` が `0` 以外のときに使う dynamic force の最小値です。省略時は `0` です。
 - `motion-force-max`: 任意。`motion-force-scale` が `0` 以外のときに使う dynamic force の最大値です。省略時は `100` です。
 - `motion-force-scale`: 任意。input event の `abs(value)` に掛ける倍率です。省略時は `0` で、dynamic force は無効になり、従来通り固定輝度で動作します。
+- `motion-force-hold-ms`: 任意。前回の高い dynamic force を、下げる前に保持する時間です。省略時は `0` です。
+- `motion-force-smoothing`: 任意。dynamic force の変化をならすときの前回値の重みです。省略時は `0` で smoothing 無効です。例えば `2` なら、前回値をおおよそ 2、今回値を 1 の比率で混ぜます。
 - `device`: 任意。監視対象の input device phandle です。例: `device = <&trackball>;`。省略すると全 input device を監視します。
 
 Dynamic force が有効な場合、各 motion event では次の計算を使います。
@@ -377,6 +388,7 @@ actual duty = runtime brightness * dynamic force / 100
 ```
 
 これにより、`BL_INC`、`BL_DEC`、`BL_CYCLE`、`BL_SET` は全体の輝度調整として使いつつ、motion report の値が大きいほど明るく pulse できます。
+個々の input event の値がばらついて LED がチカチカする場合は、`motion-force-hold-ms` を増やすと明るい pulse がすぐ落ちにくくなり、`motion-force-smoothing` を増やすと event 間の変化がなだらかになります。
 
 ## Runtime 輝度変更 behavior
 
@@ -463,6 +475,8 @@ keyboard または shield の overlay に、device 設定と任意の behavior �
         motion-force-min = <10>;
         motion-force-max = <100>;
         motion-force-scale = <4>;
+        motion-force-hold-ms = <80>;
+        motion-force-smoothing = <2>;
     };
 };
 ```
