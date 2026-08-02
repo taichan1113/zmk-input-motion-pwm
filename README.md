@@ -60,6 +60,10 @@ bucket = max(bucket - leak, 0)       // every bucket-leak-interval-ms
 duty = runtime brightness * bucket / bucket-capacity
 ```
 
+Motion events add to the bucket without postponing an already scheduled leak.
+Consequently, filling and leaking continue concurrently while the pointing
+device is moving.
+
 `force-smoothing` mixes the previous non-zero PWM duty into the next one. A
 value of `2` means approximately two parts previous duty and one part newly
 calculated duty. Turning off the module or draining the bucket to zero always
@@ -207,6 +211,9 @@ bucket = max(bucket - leak, 0)       // bucket-leak-interval-ms ごと
 
 duty = runtime brightness * bucket / bucket-capacity
 ```
+
+移動 event は bucket に加算しますが、すでに予約済みの leak を延期しません。
+したがって pointing device の移動中も、加算と減衰は並行して継続します。
 
 `force-smoothing` は、前回の非ゼロ duty を次の duty に混ぜます。例えば `2` は
 前回値を約 2、今回の計算値を 1 の比率で使います。module を OFF にしたときと

@@ -297,7 +297,7 @@ SETTINGS_STATIC_HANDLER_DEFINE(input_motion_pwm, "input_motion_pwm", NULL,
             return;                                                                                 \
         }                                                                                           \
                                                                                                     \
-        k_work_reschedule(&data->leak_work, K_MSEC(config->bucket_leak_interval_ms));              \
+        k_work_schedule(&data->leak_work, K_MSEC(config->bucket_leak_interval_ms));                \
     }                                                                                               \
                                                                                                     \
     static int input_motion_pwm_init_##n(const struct device *dev) {                               \
