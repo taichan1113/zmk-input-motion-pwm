@@ -4,18 +4,19 @@
 
 <a id="english"></a>
 
-A small ZMK module that pulses a PWM output when matching Zephyr input events are received.
-It is intended for feedback LEDs that should light briefly when a pointing device, such as a trackball, reports motion.
+## English
 
-The module provides:
+`zmk-input-motion-pwm` drives a PWM output from relative input events, such as a
+trackball's `INPUT_REL_X` and `INPUT_REL_Y` reports. It uses a leaky bucket:
+motion adds activity to the bucket, and the PWM duty follows the bucket level as
+it drains over time.
 
-- `zmk,input-motion-pwm`: a devicetree driver node that listens for input events and drives a PWM output.
-- `zmk,behavior-input-motion-pwm`: an optional keymap behavior for changing the motion LED brightness at runtime.
-- `&mbl`: a suggested behavior label for the brightness behavior in your keyboard overlay.
+The module also provides `zmk,behavior-input-motion-pwm`, so an optional `&mbl`
+behavior can set the overall brightness at runtime.
 
-## Installation
+### Installation
 
-Add this module to your ZMK user config `config/west.yml`.
+Add the module to your ZMK config `config/west.yml`:
 
 ```yaml
 manifest:
@@ -39,181 +40,95 @@ manifest:
     path: config
 ```
 
-Then update your workspace (if you use a zmk-workspace style setup):
+Then run `west update zmk-input-motion-pwm`.
 
-```sh
-west update zmk-input-motion-pwm
+### Brightness model
+
+`force` is the initial overall brightness. `BL_SET`, `BL_INC`, and the other
+`&mbl` actions change this runtime brightness. The bucket determines what
+fraction of that maximum is used for each PWM output.
+
+```text
+fill = clamp(abs(input value) * motion-bucket-fill-scale,
+             motion-bucket-fill-min, motion-bucket-fill-max)
+bucket = min(bucket + fill, bucket-capacity)
+
+leak = bucket-leak-per-interval
+     + bucket-leak-extra-at-full * bucket / bucket-capacity
+bucket = max(bucket - leak, 0)       // every bucket-leak-interval-ms
+
+duty = runtime brightness * bucket / bucket-capacity
 ```
 
-## Persistent Settings
+`force-smoothing` mixes the previous non-zero PWM duty into the next one. A
+value of `2` means approximately two parts previous duty and one part newly
+calculated duty. Turning off the module or draining the bucket to zero always
+turns the PWM output off immediately.
 
-Runtime brightness changes are saved only when Zephyr settings are enabled.
-Add this to your keyboard, shield, or snippet `.conf` file if your firmware does not already enable settings:
+### Devicetree setup
 
-```conf
-CONFIG_SETTINGS=y
-```
-
-The module stores the current on/off state and brightness percentage. If settings are disabled, the firmware starts from the `force` value in devicetree on each boot.
-
-See the ZMK Persistent Settings documentation for how ZMK stores settings, when they are saved, and how persisted settings can be cleared:
-
-- https://zmk.dev/docs/config/settings
-
-ZMK debounces settings writes before committing them to flash. On ZMK v0.3, the default is typically `60000` ms, so a brightness change may be lost if power is switched off immediately after pressing `BL_INC`, `BL_DEC`, `BL_CYCLE`, or `BL_SET`.
-Set a shorter debounce interval if you want brightness changes to persist sooner:
-
-```conf
-CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE=1000
-```
-
-This setting affects all ZMK settings saves, not only this module. Lower values persist changes sooner, but may increase flash writes if settings are changed repeatedly.
-
-## Devicetree Usage
-
-In your keyboard or shield overlay, include the PWM and input event bindings:
+Include the bindings, configure the board PWM pin and peripheral, then add a
+node. This example uses `pwm0` channel 0 and a trackball labelled `trackball`.
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
-```
 
-Define the PWM pinctrl and enable the PWM peripheral for your board.
-For example, on an nRF52840 board using `pwm0` channel 0 on `P0.28`:
-
-```dts
-&pinctrl {
-    pwm0_motion_default: pwm0_motion_default {
-        group1 {
-            psels = <NRF_PSEL(PWM_OUT0, 0, 28)>;
-        };
-    };
-
-    pwm0_motion_sleep: pwm0_motion_sleep {
-        group1 {
-            psels = <NRF_PSEL(PWM_OUT0, 0, 28)>;
-            low-power-enable;
-        };
-    };
-};
-
-&pwm0 {
-    status = "okay";
-    pinctrl-0 = <&pwm0_motion_default>;
-    pinctrl-1 = <&pwm0_motion_sleep>;
-    pinctrl-names = "default", "sleep";
-};
-```
-
-Add a `zmk,input-motion-pwm` node:
-
-```dts
 / {
     pwm_motion: pwm-motion {
         compatible = "zmk,input-motion-pwm";
         device = <&trackball>;
         pwms = <&pwm0 0 PWM_MSEC(10) PWM_POLARITY_NORMAL>;
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
+
         force = <30>;
-        duration-ms = <50>;
-        fade-ms = <150>;
-        motion-force-min = <10>;
-        motion-force-max = <100>;
-        motion-force-scale = <4>;
-        motion-force-hold-ms = <80>;
-        motion-force-smoothing = <2>;
+        bucket-capacity = <100>;
+        motion-bucket-fill-scale = <4>;
+        motion-bucket-fill-min = <1>;
+        motion-bucket-fill-max = <30>;
+        bucket-leak-interval-ms = <50>;
+        bucket-leak-per-interval = <5>;
+        bucket-leak-extra-at-full = <5>;
+        force-smoothing = <2>;
     };
 };
 ```
 
-If your overlay should work with several pointing devices that use different node labels, omit `device`. In that case, the driver reacts to matching `input-codes` from any input device.
+Omit `device` to listen to matching input codes from every input device.
 
 ### Properties
 
-- `pwms`: Required. PWM output used for the LED or feedback device.
-- `input-codes`: Required. Relative input event codes that trigger the PWM pulse, such as `INPUT_REL_X` and `INPUT_REL_Y`.
-- `force`: Optional. Initial brightness/duty percentage. Defaults to `100` if omitted.
-- `duration-ms`: Optional. Pulse duration after each matching input event. Defaults to `50` if omitted.
-- `fade-ms`: Optional. Fade-out duration after `duration-ms` expires. Defaults to `0` if omitted, which turns the PWM output off immediately.
-- `motion-force-min`: Optional. Minimum dynamic force percentage when `motion-force-scale` is non-zero. Defaults to `0`.
-- `motion-force-max`: Optional. Maximum dynamic force percentage when `motion-force-scale` is non-zero. Defaults to `100`.
-- `motion-force-scale`: Optional. Multiplier applied to `abs(value)` from the input event. Defaults to `0`, which disables dynamic force and keeps the previous fixed-brightness behavior.
-- `motion-force-hold-ms`: Optional. Time to hold the previous higher dynamic force before allowing it to drop. Defaults to `0`.
-- `motion-force-smoothing`: Optional. Weight of the previous dynamic force when smoothing changes. Defaults to `0`, which disables smoothing. For example, `2` means roughly two parts previous value and one part current value.
-- `device`: Optional. Input device phandle to listen to, such as `device = <&trackball>;`. If omitted, all input devices are monitored.
+- `pwms`: Required PWM output.
+- `input-codes`: Required relative input codes to monitor.
+- `device`: Optional input-device phandle; omitted means all devices.
+- `force`: Initial overall brightness in percent; default `100`.
+- `bucket-capacity`: Maximum activity level; default `100`.
+- `motion-bucket-fill-scale`: Multiplier for `abs(input value)`; default `1`.
+  Set `0` to ignore motion events.
+- `motion-bucket-fill-min` / `motion-bucket-fill-max`: Bounds for the activity
+  added by one matching event; defaults `1` / `100`.
+- `bucket-leak-interval-ms`: Time between decay steps; default `50`.
+- `bucket-leak-per-interval`: Base activity removed per decay step; default `5`.
+- `bucket-leak-extra-at-full`: Additional activity removed at a full bucket,
+  scaled linearly by its current level; default `0`.
+- `force-smoothing`: Weight of the previous non-zero PWM duty; default `0`.
 
-When dynamic force is enabled, each matching motion event uses:
+Increase `motion-bucket-fill-scale` for a more responsive LED. Increase
+`bucket-leak-per-interval` for a shorter tail. `bucket-leak-extra-at-full`
+makes bright motion decay quickly while retaining a softer low-brightness tail.
 
-```text
-dynamic force = clamp(abs(value) * motion-force-scale, motion-force-min, motion-force-max)
-actual duty = runtime brightness * dynamic force / 100
-```
+### Deprecated properties
 
-This keeps `BL_INC`, `BL_DEC`, `BL_CYCLE`, and `BL_SET` useful as an overall brightness control while allowing larger motion reports to pulse brighter.
-If the LED flickers because individual input event values vary too much, increase `motion-force-hold-ms` to keep bright pulses from dropping immediately, or increase `motion-force-smoothing` to soften changes between events.
+The former pulse model is no longer used. These accepted properties are marked
+deprecated and have no effect: `duration-ms`, `fade-ms`, `motion-force-min`,
+`motion-force-max`, `motion-force-scale`, `motion-force-hold-ms`, and
+`motion-force-smoothing`.
 
-## Runtime Brightness Behavior
+### Runtime brightness behavior
 
-To use the same action defines as ZMK backlight, include the backlight binding:
-
-```dts
-#include <dt-bindings/zmk/backlight.h>
-```
-
-Then define the behavior in your `.keymap`:
+Define the optional behavior after including the ZMK backlight action bindings:
 
 ```dts
-/ {
-    behaviors {
-        // Behavior labels invoked on peripherals should be 8 characters or fewer.
-        mbl: motbl {
-            compatible = "zmk,behavior-input-motion-pwm";
-            #binding-cells = <2>;
-            display-name = "Motion Backlight";
-        };
-    };
-};
-```
-
-Example keymap bindings:
-
-```dts
-bindings = <&mbl BL_CYCLE>;
-bindings = <&mbl BL_INC>;
-bindings = <&mbl BL_DEC>;
-bindings = <&mbl BL_TOG>;
-bindings = <&mbl BL_ON>;
-bindings = <&mbl BL_OFF>;
-bindings = <&mbl BL_SET 30>;
-```
-
-Supported actions:
-
-- `BL_ON`
-- `BL_OFF`
-- `BL_TOG`
-- `BL_INC`
-- `BL_DEC`
-- `BL_CYCLE`
-- `BL_SET <brightness>`
-
-Brightness is stored through ZMK settings when `CONFIG_SETTINGS` is enabled.
-The brightness step for `BL_INC`, `BL_DEC`, and `BL_CYCLE` is controlled by:
-
-```conf
-CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10
-```
-
-The default value is `10`.
-
-## Example: Keyboard Or Shield Overlay
-
-Your keyboard or shield overlay can contain the full device setup and the optional behavior.
-This example assumes the pointing device exposes a `trackball` label, such as `trackball: trackball`.
-
-```dts
-#include <zephyr/dt-bindings/pwm/pwm.h>
-#include <zephyr/dt-bindings/input/input-event-codes.h>
 #include <dt-bindings/zmk/backlight.h>
 
 / {
@@ -224,42 +139,32 @@ This example assumes the pointing device exposes a `trackball` label, such as `t
             display-name = "Motion Backlight";
         };
     };
-
-    pwm_hog_power_motion: pwm-hog-power-motion {
-        compatible = "zmk,input-motion-pwm";
-        device = <&trackball>;
-        pwms = <&pwm0 0 PWM_MSEC(10) PWM_POLARITY_NORMAL>;
-        input-codes = <INPUT_REL_X INPUT_REL_Y>;
-        force = <30>;
-        duration-ms = <50>;
-        fade-ms = <150>;
-        motion-force-min = <10>;
-        motion-force-max = <100>;
-        motion-force-scale = <4>;
-        motion-force-hold-ms = <80>;
-        motion-force-smoothing = <2>;
-    };
 };
 ```
+
+Examples: `&mbl BL_SET 30`, `&mbl BL_INC`, `&mbl BL_DEC`, `&mbl BL_CYCLE`,
+`&mbl BL_TOG`, `&mbl BL_ON`, and `&mbl BL_OFF`.
+
+With `CONFIG_SETTINGS=y`, the on/off state and overall brightness are persisted.
+`CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10` controls the step used by
+`BL_INC`, `BL_DEC`, and `BL_CYCLE`.
 
 ---
 
 <a id="japanese"></a>
 
-# zmk-input-motion-pwm 日本語
+## 日本語
 
-Zephyr input event を検知して、PWM 出力を短時間だけオンにするための小さな ZMK module です。
-トラックボールなどの pointing device が移動を報告したときに、フィードバック用 LED を一瞬点灯させる用途を想定しています。
+`zmk-input-motion-pwm` は、トラックボールの `INPUT_REL_X` / `INPUT_REL_Y`
+などの相対 input event から PWM 出力を駆動する ZMK module です。leaky bucket
+方式を使い、移動量を活動量として bucket に加算し、時間経過で減衰させます。
 
-この module は次の機能を提供します。
+任意の `zmk,behavior-input-motion-pwm` を定義すると、`&mbl` から全体の輝度を
+runtime に変更できます。
 
-- `zmk,input-motion-pwm`: input event を監視し、PWM 出力を駆動する devicetree driver node
-- `zmk,behavior-input-motion-pwm`: motion LED の輝度を keymap から runtime 変更するための任意 behavior
-- `&mbl`: brightness behavior の推奨ラベル例
+### 導入
 
-## インストール
-
-ZMK user config の `config/west.yml` に、この module を追加します。
+ZMK config の `config/west.yml` に追加します。
 
 ```yaml
 manifest:
@@ -283,182 +188,94 @@ manifest:
     path: config
 ```
 
-追加後、workspace を更新します(zmk-workspaceを使用している場合)。
+追加後に `west update zmk-input-motion-pwm` を実行します。
 
-```sh
-west update zmk-input-motion-pwm
+### 輝度モデル
+
+`force` は起動時の全体輝度です。`BL_SET`、`BL_INC` などの `&mbl` action は
+この runtime 輝度を変更します。各 PWM 出力の duty は、bucket の残量に応じて
+全体輝度の一部として決まります。
+
+```text
+fill = clamp(abs(input value) * motion-bucket-fill-scale,
+             motion-bucket-fill-min, motion-bucket-fill-max)
+bucket = min(bucket + fill, bucket-capacity)
+
+leak = bucket-leak-per-interval
+     + bucket-leak-extra-at-full * bucket / bucket-capacity
+bucket = max(bucket - leak, 0)       // bucket-leak-interval-ms ごと
+
+duty = runtime brightness * bucket / bucket-capacity
 ```
 
-## 設定の永続化
+`force-smoothing` は、前回の非ゼロ duty を次の duty に混ぜます。例えば `2` は
+前回値を約 2、今回の計算値を 1 の比率で使います。module を OFF にしたときと
+bucket が空になったときは、必ず即時に 0% へ消灯します。
 
-runtime に変更した輝度を保存するには、Zephyr settings を有効にする必要があります。
-firmware 側でまだ settings が有効になっていない場合は、keyboard、shield、または snippet の `.conf` に次を追加します。
+### Devicetree 設定
 
-```conf
-CONFIG_SETTINGS=y
-```
-
-この module は on/off 状態と輝度パーセント値を保存します。settings が無効な場合、起動するたびに devicetree の `force` の値から開始します。
-
-ZMK settings の保存方法、保存タイミング、保存済み settings の消去方法については、ZMK の Persistent Settings documentation も参照してください。
-
-- https://zmk.dev/docs/config/settings
-
-ZMK は settings の flash 書き込みを debounce してから実行します。ZMK v0.3 では通常 `60000` ms がデフォルトなので、`BL_INC`、`BL_DEC`、`BL_CYCLE`、`BL_SET` を押してすぐ電源スイッチを OFF にすると、変更が保存されないことがあります。
-変更を早めに保存したい場合は debounce 時間を短くします。
-
-```conf
-CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE=1000
-```
-
-この設定はこの module だけでなく、ZMK settings 全体の保存タイミングに影響します。小さい値にすると変更は早く保存されますが、settings を連続して変更した場合の flash 書き込み回数は増えやすくなります。
-
-## Devicetree での使い方
-
-keyboard または shield の overlay で PWM と input event の binding を include します。
+PWM の pin と peripheral をボードに合わせて設定したうえで、次の node を
+追加します。ここでは `pwm0` channel 0 と `trackball` label を使用しています。
 
 ```dts
 #include <zephyr/dt-bindings/pwm/pwm.h>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
-```
 
-使用するボードに合わせて PWM pinctrl を定義し、PWM peripheral を有効化します。
-例えば nRF52840 系ボードで `pwm0` channel 0 を `P0.28` に出す場合は次のようになります。
-
-```dts
-&pinctrl {
-    pwm0_motion_default: pwm0_motion_default {
-        group1 {
-            psels = <NRF_PSEL(PWM_OUT0, 0, 28)>;
-        };
-    };
-
-    pwm0_motion_sleep: pwm0_motion_sleep {
-        group1 {
-            psels = <NRF_PSEL(PWM_OUT0, 0, 28)>;
-            low-power-enable;
-        };
-    };
-};
-
-&pwm0 {
-    status = "okay";
-    pinctrl-0 = <&pwm0_motion_default>;
-    pinctrl-1 = <&pwm0_motion_sleep>;
-    pinctrl-names = "default", "sleep";
-};
-```
-
-`zmk,input-motion-pwm` node を追加します。
-
-```dts
 / {
     pwm_motion: pwm-motion {
         compatible = "zmk,input-motion-pwm";
         device = <&trackball>;
         pwms = <&pwm0 0 PWM_MSEC(10) PWM_POLARITY_NORMAL>;
         input-codes = <INPUT_REL_X INPUT_REL_Y>;
+
         force = <30>;
-        duration-ms = <50>;
-        fade-ms = <150>;
-        motion-force-min = <10>;
-        motion-force-max = <100>;
-        motion-force-scale = <4>;
-        motion-force-hold-ms = <80>;
-        motion-force-smoothing = <2>;
+        bucket-capacity = <100>;
+        motion-bucket-fill-scale = <4>;
+        motion-bucket-fill-min = <1>;
+        motion-bucket-fill-max = <30>;
+        bucket-leak-interval-ms = <50>;
+        bucket-leak-per-interval = <5>;
+        bucket-leak-extra-at-full = <5>;
+        force-smoothing = <2>;
     };
 };
 ```
 
-複数の pointing device と組み合わせる overlay では、各 device node の label に依存しないよう `device` を省略できます。その場合、指定した `input-codes` に一致する event であれば、どの input device から来ても反応します。
+`device` を省略すると、一致する `input-codes` を送る全 input device を監視します。
 
-### プロパティ
+### パラメータ
 
-- `pwms`: 必須。LED や feedback device に使う PWM 出力です。
-- `input-codes`: 必須。PWM pulse のトリガーにする relative input event code です。例: `INPUT_REL_X`, `INPUT_REL_Y`
-- `force`: 任意。初期輝度、つまり duty 比のパーセント値です。省略時は `100` です。
-- `duration-ms`: 任意。検知後に PWM をオンにしておく時間です。省略時は `50` です。
-- `fade-ms`: 任意。`duration-ms` 経過後、PWM 出力を消灯までフェードアウトさせる時間です。省略時は `0` で、従来通りすぐ消灯します。
-- `motion-force-min`: 任意。`motion-force-scale` が `0` 以外のときに使う dynamic force の最小値です。省略時は `0` です。
-- `motion-force-max`: 任意。`motion-force-scale` が `0` 以外のときに使う dynamic force の最大値です。省略時は `100` です。
-- `motion-force-scale`: 任意。input event の `abs(value)` に掛ける倍率です。省略時は `0` で、dynamic force は無効になり、従来通り固定輝度で動作します。
-- `motion-force-hold-ms`: 任意。前回の高い dynamic force を、下げる前に保持する時間です。省略時は `0` です。
-- `motion-force-smoothing`: 任意。dynamic force の変化をならすときの前回値の重みです。省略時は `0` で smoothing 無効です。例えば `2` なら、前回値をおおよそ 2、今回値を 1 の比率で混ぜます。
-- `device`: 任意。監視対象の input device phandle です。例: `device = <&trackball>;`。省略すると全 input device を監視します。
+- `pwms`: 必須。使用する PWM 出力。
+- `input-codes`: 必須。監視する relative input code。
+- `device`: 任意。監視する input device の phandle。省略時は全 device。
+- `force`: 起動時の全体輝度（%）。既定値は `100`。
+- `bucket-capacity`: 活動量 bucket の最大値。既定値は `100`。
+- `motion-bucket-fill-scale`: `abs(input value)` に掛ける倍率。既定値は `1`。
+  `0` を指定すると移動 event を無視します。
+- `motion-bucket-fill-min` / `motion-bucket-fill-max`: 1 event で加える活動量の
+  下限・上限。既定値は `1` / `100`。
+- `bucket-leak-interval-ms`: 減衰を行う周期。既定値は `50`。
+- `bucket-leak-per-interval`: 1周期に減らす基本活動量。既定値は `5`。
+- `bucket-leak-extra-at-full`: bucket が満杯のときに追加で減らす活動量。
+  現在の bucket 残量に比例します。既定値は `0`。
+- `force-smoothing`: 前回の非ゼロ PWM duty の重み。既定値は `0`。
 
-Dynamic force が有効な場合、各 motion event では次の計算を使います。
+反応を速くするには `motion-bucket-fill-scale` を増やします。余韻を短くするには
+`bucket-leak-per-interval` を増やします。`bucket-leak-extra-at-full` を設定すると、
+高輝度では速く減衰し、低輝度ではやわらかい余韻を残せます。
 
-```text
-dynamic force = clamp(abs(value) * motion-force-scale, motion-force-min, motion-force-max)
-actual duty = runtime brightness * dynamic force / 100
-```
+### Deprecated パラメータ
 
-これにより、`BL_INC`、`BL_DEC`、`BL_CYCLE`、`BL_SET` は全体の輝度調整として使いつつ、motion report の値が大きいほど明るく pulse できます。
-個々の input event の値がばらついて LED がチカチカする場合は、`motion-force-hold-ms` を増やすと明るい pulse がすぐ落ちにくくなり、`motion-force-smoothing` を増やすと event 間の変化がなだらかになります。
+従来の pulse / fade モデルは使用しません。次のプロパティは受理されますが
+deprecated であり、実装上は無効です: `duration-ms`, `fade-ms`,
+`motion-force-min`, `motion-force-max`, `motion-force-scale`,
+`motion-force-hold-ms`, `motion-force-smoothing`。
 
-## Runtime 輝度変更 behavior
+### Runtime 輝度変更 behavior
 
-ZMK backlight と同じ action define を使うため、backlight binding を include します。
-
-```dts
-#include <dt-bindings/zmk/backlight.h>
-```
-
-keymap から輝度を変更したい場合は、`.keymap` に behavior を定義します。
+ZMK backlight action binding を include してから、任意の behavior を定義します。
 
 ```dts
-/ {
-    behaviors {
-        // peripheral 側でも呼ばれる behavior label は 8 文字以下が安全です。
-        mbl: motbl {
-            compatible = "zmk,behavior-input-motion-pwm";
-            #binding-cells = <2>;
-            display-name = "Motion Backlight";
-        };
-    };
-};
-```
-
-keymap binding の例です。
-
-```dts
-bindings = <&mbl BL_CYCLE>;
-bindings = <&mbl BL_INC>;
-bindings = <&mbl BL_DEC>;
-bindings = <&mbl BL_TOG>;
-bindings = <&mbl BL_ON>;
-bindings = <&mbl BL_OFF>;
-bindings = <&mbl BL_SET 30>;
-```
-
-対応 action は次の通りです。
-
-- `BL_ON`
-- `BL_OFF`
-- `BL_TOG`
-- `BL_INC`
-- `BL_DEC`
-- `BL_CYCLE`
-- `BL_SET <brightness>`
-
-`CONFIG_SETTINGS` が有効な場合、変更後の輝度は ZMK settings に保存されます。
-
-また、`BL_INC`、`BL_DEC`、`BL_CYCLE` の変化量は次の Kconfig で変更できます。
-
-```conf
-CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10
-```
-
-デフォルト値は `10` です。
-
-## 例: Keyboard または Shield Overlay
-
-keyboard または shield の overlay に、device 設定と任意の behavior をまとめて置けます。
-この例は、pointing device 側に `trackball: trackball` のような `trackball` label がある前提です。
-
-```dts
-#include <zephyr/dt-bindings/pwm/pwm.h>
-#include <zephyr/dt-bindings/input/input-event-codes.h>
 #include <dt-bindings/zmk/backlight.h>
 
 / {
@@ -469,20 +286,12 @@ keyboard または shield の overlay に、device 設定と任意の behavior �
             display-name = "Motion Backlight";
         };
     };
-
-    pwm_hog_power_motion: pwm-hog-power-motion {
-        compatible = "zmk,input-motion-pwm";
-        device = <&trackball>;
-        pwms = <&pwm0 0 PWM_MSEC(10) PWM_POLARITY_NORMAL>;
-        input-codes = <INPUT_REL_X INPUT_REL_Y>;
-        force = <30>;
-        duration-ms = <50>;
-        fade-ms = <150>;
-        motion-force-min = <10>;
-        motion-force-max = <100>;
-        motion-force-scale = <4>;
-        motion-force-hold-ms = <80>;
-        motion-force-smoothing = <2>;
-    };
 };
 ```
+
+例: `&mbl BL_SET 30`、`&mbl BL_INC`、`&mbl BL_DEC`、`&mbl BL_CYCLE`、
+`&mbl BL_TOG`、`&mbl BL_ON`、`&mbl BL_OFF`。
+
+`CONFIG_SETTINGS=y` を有効にすると、on/off 状態と全体輝度を保存できます。
+`BL_INC`、`BL_DEC`、`BL_CYCLE` の変化量は
+`CONFIG_ZMK_INPUT_MOTION_PWM_BRT_STEP=10` で設定します。

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 description: |
-  Pulse a PWM output when matching input motion events are received.
+  Drive a PWM output according to matching input motion events using a leaky bucket.
 
 compatible: "zmk,input-motion-pwm"
 
@@ -24,39 +24,86 @@ properties:
   force:
     type: int
     default: 100
-    description: PWM duty cycle in percent while motion is active.
+    description: Initial overall PWM brightness percentage. Runtime brightness actions can change it.
 
   duration-ms:
     type: int
     default: 50
-    description: Time before the PWM output is turned off after a matching input event.
+    deprecated: true
+    description: Deprecated. The leaky bucket controls the decay duration.
 
   fade-ms:
     type: int
     default: 0
-    description: Time spent fading the PWM output to off after duration-ms expires.
+    deprecated: true
+    description: Deprecated. The leaky bucket controls the fade curve.
 
   motion-force-min:
     type: int
     default: 0
-    description: Minimum dynamic force percentage used when motion-force-scale is non-zero.
+    deprecated: true
+    description: Deprecated. Use motion-bucket-fill-min.
 
   motion-force-max:
     type: int
     default: 100
-    description: Maximum dynamic force percentage used when motion-force-scale is non-zero.
+    deprecated: true
+    description: Deprecated. Use motion-bucket-fill-max.
 
   motion-force-scale:
     type: int
     default: 0
-    description: Multiplier applied to the absolute input event value to calculate dynamic force. A value of 0 disables dynamic force.
+    deprecated: true
+    description: Deprecated. Use motion-bucket-fill-scale.
 
   motion-force-hold-ms:
     type: int
     default: 0
-    description: Time to hold the previous higher dynamic force before allowing it to drop.
+    deprecated: true
+    description: Deprecated. The bucket retains recent motion activity.
 
   motion-force-smoothing:
     type: int
     default: 0
-    description: Weight of the previous dynamic force when smoothing changes. A value of 0 disables smoothing.
+    deprecated: true
+    description: Deprecated. Use force-smoothing.
+
+  bucket-capacity:
+    type: int
+    default: 100
+    description: Maximum motion activity bucket level.
+
+  motion-bucket-fill-scale:
+    type: int
+    default: 1
+    description: Multiplier applied to the absolute input event value before adding it to the bucket. A value of 0 ignores motion events.
+
+  motion-bucket-fill-min:
+    type: int
+    default: 1
+    description: Minimum bucket level added for a matching motion event.
+
+  motion-bucket-fill-max:
+    type: int
+    default: 100
+    description: Maximum bucket level added for a matching motion event.
+
+  bucket-leak-interval-ms:
+    type: int
+    default: 50
+    description: Interval between bucket leak steps.
+
+  bucket-leak-per-interval:
+    type: int
+    default: 5
+    description: Bucket level removed on each leak step.
+
+  bucket-leak-extra-at-full:
+    type: int
+    default: 0
+    description: Additional bucket level removed on each leak step when the bucket is full. The extra leak scales linearly with the current bucket level.
+
+  force-smoothing:
+    type: int
+    default: 0
+    description: Weight of the previous PWM duty percentage when smoothing changes. A value of 0 disables smoothing.
