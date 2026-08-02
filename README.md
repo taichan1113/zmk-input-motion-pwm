@@ -1,5 +1,9 @@
 # zmk-input-motion-pwm
 
+[English](#english) | [日本語](#japanese)
+
+<a id="english"></a>
+
 A small ZMK module that pulses a PWM output when matching Zephyr input events are received.
 It is intended for feedback LEDs that should light briefly when a pointing device, such as a trackball, reports motion.
 
@@ -239,6 +243,8 @@ This example assumes the pointing device exposes a `trackball` label, such as `t
 ```
 
 ---
+
+<a id="japanese"></a>
 
 # zmk-input-motion-pwm 日本語
 
